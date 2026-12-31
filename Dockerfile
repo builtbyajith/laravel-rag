@@ -1,18 +1,17 @@
 FROM php:8.3-apache
 
-# Install system dependencies & all required PHP extensions for Laravel + PDF parsing
 RUN apt-get update && apt-get install -y \
     libpq-dev \
     libzip-dev \
     libonig-dev \
     libxml2-dev \
+    libcurl4-openssl-dev \
     unzip \
     git \
     curl \
-    && docker-php-ext-install pdo pdo_pgsql pgsql zip mbstring xml bcmath \
+    && docker-php-ext-install pdo pdo_pgsql pgsql zip mbstring xml bcmath curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Configure Apache document root to Laravel's /public
 RUN a2enmod rewrite
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
@@ -21,11 +20,12 @@ RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
 WORKDIR /var/www/html
 COPY . .
 
-# Install Composer & dependencies
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-RUN composer install --no-dev --optimize-autoloader --no-interaction
 
-# Fix permissions & line endings for start.sh
+# Run composer install (or update if lock file differs) without running post-install scripts before .env exists
+RUN composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --ignore-platform-reqs \
+    || composer update --no-dev --optimize-autoloader --no-interaction --no-scripts --ignore-platform-reqs
+
 RUN chown -R www-data:www-data storage bootstrap/cache
 RUN sed -i 's/\r$//' start.sh && chmod +x start.sh
 
