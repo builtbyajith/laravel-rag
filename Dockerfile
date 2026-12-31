@@ -1,5 +1,6 @@
 FROM php:8.4-apache
 
+# Install system dependencies, PHP extensions & Node.js/npm for Vite
 RUN apt-get update && apt-get install -y \
     libpq-dev \
     libzip-dev \
@@ -9,6 +10,8 @@ RUN apt-get update && apt-get install -y \
     unzip \
     git \
     curl \
+    nodejs \
+    npm \
     && docker-php-ext-install pdo pdo_pgsql pgsql zip mbstring xml bcmath curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -20,9 +23,12 @@ RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
 WORKDIR /var/www/html
 COPY . .
 
+# Install Composer dependencies
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-
 RUN composer install --no-dev --optimize-autoloader --no-interaction --no-scripts
+
+# Build Vite frontend assets (generates public/build/manifest.json)
+RUN npm ci && npm run build
 
 RUN chown -R www-data:www-data storage bootstrap/cache
 RUN sed -i 's/\r$//' start.sh && chmod +x start.sh
